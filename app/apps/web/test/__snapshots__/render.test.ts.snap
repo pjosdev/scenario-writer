@@ -1,0 +1,196 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Renderer.entity > renders an entity with no body 1`] = `
+"---
+id: "44444444-4444-4444-8444-444444444444"
+type: place
+type_label: "Place"
+project: "World"
+name: "Clown College"
+handle: "@clowncollege"
+file: "places/clown-college.md"
+status: active
+created: "2026-10-02T12:00:00.000Z"
+updated: "2026-10-06T12:00:00.000Z"
+---
+
+# Clown College
+
+## Linked from
+
+- [[junichi|Junichi]] (character): location
+
+## Media
+
+- [map.jpg](https://writer.test/api/media/cccccccc-cccc-4ccc-8ccc-cccccccccccc) (image/jpeg, 500 B)
+"
+`;
+
+exports[`Renderer.entity > renders frontmatter, body, links and media 1`] = `
+"---
+id: "11111111-1111-4111-8111-111111111111"
+type: character
+type_label: "Character"
+project: "World"
+name: "Junichi"
+handle: "@junichi"
+file: "characters/junichi.md"
+status: active
+created: "2026-10-03T12:00:00.000Z"
+updated: "2026-10-06T12:00:00.000Z"
+portrait: "https://writer.test/api/media/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+fields:
+  age: "52"
+  location: "[[clown-college|Clown College]]"
+  occupation: ""
+  enemies: "[[alex|Alex]], ? (deleted)"
+---
+
+# Junichi
+
+[[alex|Alex]] is 30<!--@alex.age--> and **very** ~~*odd*~~  
+[site](https://example.com) <u>under</u>
+
+## Early life
+
+Junichi<!--@junichi.name--> lives at [[clown-college|Clown College]]<!--@junichi.location-->, job: Junichi.occupation (empty)<!--@junichi.occupation-->, gone: Ghost.age (deleted)<!--@?.age-->
+
+- first
+   more of first
+- second
+
+3. third
+4. fourth
+
+> quoted
+>
+> again
+>
+
+---
+
+![Junichi young](https://writer.test/api/media/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa)
+
+![image](missing image)
+
+The end of the shoe box story.
+
+## Links to
+
+- [[alex|Alex]] (character)
+- [[clown-college|Clown College]] (place): location
+- [[alex|Alex]] (character): enemies
+
+## Linked from
+
+- [[lesson-01|Lesson 01]] (story)
+
+## Media
+
+- [junichi.png](https://writer.test/api/media/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa) (image/png, 2 KB) **portrait**
+- [notes.pdf](https://writer.test/api/media/bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb) (application/pdf, 3.0 MB)
+"
+`;
+
+exports[`Renderer.entity > shows deleted entities as (deleted) and leaves out empty sections 1`] = `
+"---
+id: "55555555-5555-4555-8555-555555555555"
+type: story
+type_label: "Story"
+project: "World"
+name: "Lesson 01"
+handle: "@lesson01"
+file: "stories/lesson-01.md"
+status: draft
+created: "2026-10-05T12:00:00.000Z"
+updated: "2026-10-06T12:00:00.000Z"
+---
+
+# Lesson 01
+
+[[junichi|Junichi]] meets Ghost (deleted) in a shoe box.
+
+## Links to
+
+- [[junichi|Junichi]] (character)
+"
+`;
+
+exports[`Renderer.index and projectList > lists every project's entities grouped by type 1`] = `
+"# Index
+
+6 entities. Fetch any of them with get_entity using the [[basename]], @handle or id.
+
+## Project: World
+
+id: \`world\`
+
+### Stories (1)
+
+- [[lesson-01|Lesson 01]] \`@lesson01\`: draft · 1 links
+
+### Characters (3)
+
+- [[alex|Alex]] \`@alex\`: 2 links · age: 30
+- [[alex-333333|Alex]] \`@alex\`: draft · 0 links
+- [[junichi|Junichi]] \`@junichi\`: 4 links · age: 52 · location: [[clown-college|Clown College]] · enemies: [[alex|Alex]], ? (deleted)
+
+### Places (1)
+
+- [[clown-college|Clown College]] \`@clowncollege\`: 1 links
+
+## Project: Other
+
+id: \`other\`
+
+### Characters (1)
+
+- [[alexis|Alexis]] \`@alexis\`: 0 links
+"
+`;
+
+exports[`Renderer.index and projectList > lists projects with counts 1`] = `
+"# Projects
+
+- **World** (id \`world\`): 1 story (\`story\`), 3 characters (\`character\`), 1 place (\`place\`) · updated 2026-10-20
+- **Other** (id \`other\`): 1 character (\`character\`) · updated 2026-10-02"
+`;
+
+exports[`Renderer.index and projectList > narrows the index to one project and one type 1`] = `
+"# Index
+
+5 entities. Fetch any of them with get_entity using the [[basename]], @handle or id.
+
+## Project: World
+
+id: \`world\`
+
+### Characters (3)
+
+- [[alex|Alex]] \`@alex\`: 2 links · age: 30
+- [[alex-333333|Alex]] \`@alex\`: draft · 0 links
+- [[junichi|Junichi]] \`@junichi\`: 4 links · age: 52 · location: [[clown-college|Clown College]] · enemies: [[alex|Alex]], ? (deleted)
+"
+`;
+
+exports[`Renderer.search > finds text in the body and returns a snippet around it 1`] = `"…-aaaaaaaaaaaa) ![image](missing image) The end of the shoe box story.…"`;
+
+exports[`Renderer.search > ranks name matches above field and body matches, with body snippets 1`] = `
+[
+  {
+    "name": "Alex",
+    "score": 10,
+    "snippet": "",
+  },
+  {
+    "name": "Alex",
+    "score": 10,
+    "snippet": "",
+  },
+  {
+    "name": "Junichi",
+    "score": 4,
+    "snippet": "…[[alex|Alex]] is 30 and **very** ~~*odd*~~ [site](https://exampl…",
+  },
+]
+`;

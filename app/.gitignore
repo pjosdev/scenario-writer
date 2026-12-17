@@ -1,0 +1,13 @@
+node_modules
+dist
+out
+.output
+.wrangler
+.tanstack
+.dev.vars
+.dev.vars.*
+*.log
+.agent-token
+.DS_Store
+test-results
+playwright-report

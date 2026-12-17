@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `shortcut_letters` text;

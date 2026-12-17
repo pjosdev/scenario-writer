@@ -1,0 +1,29 @@
+{
+  "name": "scenario-writer",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --parallel dev:web dev:desktop:after-web",
+    "dev:web": "bun run --filter web dev",
+    "dev:desktop": "bun run --filter desktop dev",
+    "dev:desktop:after-web": "bun apps/desktop/scripts/wait-for-web.ts && bun run dev:desktop",
+    "build": "bun run --filter '*' build",
+    "lint": "oxlint",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "typecheck": "bun run --filter '*' typecheck",
+    "test": "vitest run",
+    "check": "bun run lint && bun run fmt:check && bun run typecheck && bun run test"
+  },
+  "devDependencies": {
+    "oxfmt": "0.74.0",
+    "oxlint": "1.89.0",
+    "oxlint-tsgolint": "7.0.2004",
+    "typescript": "7.0.2",
+    "vitest": "4.1.12"
+  }
+}

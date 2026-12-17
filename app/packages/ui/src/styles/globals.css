@@ -1,0 +1,220 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/inter";
+
+/* Dark mode is a `dark` class on <html> (see features/theme). */
+@custom-variant dark (&:is(.dark *));
+
+/* Scan the UI package and every app for class names. */
+@source "../**/*.{ts,tsx}";
+@source "../../../../apps/*/src/**/*.{ts,tsx}";
+
+/*
+ * The Figma file uses Tailwind's own palette and scale, so there is almost no custom theme.
+ * Radius is left at Tailwind's defaults (md 6px, lg 8px, xl 12px), which match the Figma variables.
+ * shadcn's semantic colours below point at the Tailwind neutral scale.
+ */
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+}
+
+/* Light: white editor, neutral-50 sidebar, as in the Figma file. */
+:root {
+  --background: var(--color-white);
+  --foreground: var(--color-neutral-950);
+  --card: var(--color-white);
+  --card-foreground: var(--color-neutral-950);
+  --popover: var(--color-white);
+  --popover-foreground: var(--color-neutral-950);
+  --primary: var(--color-neutral-900);
+  --primary-foreground: var(--color-neutral-50);
+  --secondary: var(--color-neutral-100);
+  --secondary-foreground: var(--color-neutral-900);
+  --muted: var(--color-neutral-100);
+  --muted-foreground: var(--color-neutral-500);
+  --accent: var(--color-neutral-100);
+  --accent-foreground: var(--color-neutral-900);
+  --destructive: var(--color-red-600);
+  --border: var(--color-neutral-200);
+  --input: var(--color-neutral-200);
+  --ring: var(--color-neutral-400);
+
+  --sidebar: var(--color-neutral-50);
+  --sidebar-foreground: var(--color-neutral-950);
+  --sidebar-primary: var(--color-neutral-900);
+  --sidebar-primary-foreground: var(--color-neutral-50);
+  --sidebar-accent: var(--color-neutral-200);
+  --sidebar-accent-foreground: var(--color-neutral-900);
+  --sidebar-border: var(--color-neutral-200);
+  --sidebar-ring: var(--color-neutral-400);
+}
+
+/* Dark: the light theme's neutrals mirrored. Review on screen once the shell exists. */
+.dark {
+  --background: var(--color-neutral-950);
+  --foreground: var(--color-neutral-50);
+  --card: var(--color-neutral-900);
+  --card-foreground: var(--color-neutral-50);
+  --popover: var(--color-neutral-900);
+  --popover-foreground: var(--color-neutral-50);
+  --primary: var(--color-neutral-100);
+  --primary-foreground: var(--color-neutral-900);
+  --secondary: var(--color-neutral-800);
+  --secondary-foreground: var(--color-neutral-50);
+  --muted: var(--color-neutral-800);
+  --muted-foreground: var(--color-neutral-400);
+  --accent: var(--color-neutral-800);
+  --accent-foreground: var(--color-neutral-50);
+  --destructive: var(--color-red-400);
+  --border: var(--color-neutral-800);
+  --input: var(--color-neutral-800);
+  --ring: var(--color-neutral-600);
+
+  --sidebar: var(--color-neutral-900);
+  --sidebar-foreground: var(--color-neutral-50);
+  --sidebar-primary: var(--color-neutral-100);
+  --sidebar-primary-foreground: var(--color-neutral-900);
+  --sidebar-accent: var(--color-neutral-800);
+  --sidebar-accent-foreground: var(--color-neutral-50);
+  --sidebar-border: var(--color-neutral-800);
+  --sidebar-ring: var(--color-neutral-600);
+}
+
+/*
+ * A 6px scrollbar with no track (background or border), only a rounded thumb. The space for it is
+ * always kept (scrollbar-gutter), so content doesn't shift when it appears, and a non-scrolling
+ * block above a list can keep the same space to line up with it (the sidebar's header does).
+ * Panes that use it take 6px off their right padding (pr-2.5 instead of 16px), so the scrollbar
+ * sits inside the usual 16px edge.
+ */
+@utility scrollbar-subtle {
+  scrollbar-gutter: stable;
+
+  &::-webkit-scrollbar {
+    width: calc(var(--spacing) * 1.5);
+    height: calc(var(--spacing) * 1.5);
+  }
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  &::-webkit-scrollbar-thumb {
+    border-radius: var(--radius-full, 9999px);
+    background: var(--color-neutral-300);
+  }
+  &::-webkit-scrollbar-thumb:hover {
+    background: var(--color-neutral-400);
+  }
+  &:where(.dark, .dark *)::-webkit-scrollbar-thumb {
+    background: var(--color-neutral-700);
+  }
+  &:where(.dark, .dark *)::-webkit-scrollbar-thumb:hover {
+    background: var(--color-neutral-600);
+  }
+
+  /* Firefox has no ::-webkit-scrollbar: its own thin scrollbar instead. */
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-neutral-300) transparent;
+  }
+}
+
+/*
+ * Desktop app: the window has no title bar, so these areas are what you grab to move it.
+ * Buttons inside one need app-region-no-drag to stay clickable. Browsers ignore both.
+ */
+@utility app-region-drag {
+  -webkit-app-region: drag;
+}
+@utility app-region-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    color-scheme: light;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+}
+
+/*
+ * The entity's text (TipTap). The editor renders plain HTML elements, so their styles live here rather
+ * than as classes on each element. Figma: 16px Inter, neutral-900, lines about 25px apart.
+ */
+@layer components {
+  .entity-body-editor .tiptap {
+    @apply min-h-64 text-base leading-relaxed text-neutral-900 outline-none dark:text-neutral-100;
+  }
+  .entity-body-editor .tiptap > * + * {
+    @apply mt-4;
+  }
+  .entity-body-editor .tiptap h1 {
+    @apply text-2xl font-medium;
+  }
+  .entity-body-editor .tiptap h2 {
+    @apply text-xl font-medium;
+  }
+  .entity-body-editor .tiptap h3 {
+    @apply text-lg font-medium;
+  }
+  .entity-body-editor .tiptap ul {
+    @apply list-disc pl-6;
+  }
+  .entity-body-editor .tiptap ol {
+    @apply list-decimal pl-6;
+  }
+  .entity-body-editor .tiptap blockquote {
+    @apply border-l-2 pl-4 text-muted-foreground;
+  }
+  .entity-body-editor .tiptap hr {
+    @apply border-border;
+  }
+  .entity-body-editor .tiptap img {
+    @apply max-w-full rounded-lg;
+  }
+  .entity-body-editor .tiptap img.ProseMirror-selectednode,
+  .entity-body-editor .tiptap .ProseMirror-selectednode > * {
+    @apply outline-2 outline-offset-2 outline-violet-400;
+  }
+  /* The placeholder on an empty document (from the Placeholder extension). */
+  .entity-body-editor .tiptap p.is-editor-empty:first-child::before {
+    @apply pointer-events-none float-left h-0 text-muted-foreground content-[attr(data-placeholder)];
+  }
+}

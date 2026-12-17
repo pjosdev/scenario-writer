@@ -1,0 +1,1 @@
+ALTER TABLE `api_tokens` ADD `can_write` integer DEFAULT false NOT NULL;

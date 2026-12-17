@@ -1,0 +1,45 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "scenario-writer",
+  // src/server.ts sends /api/* and /mcp to the Hono API, everything else to TanStack Start.
+  "ratelimits": [
+    { "name": "REQUESTS", "namespace_id": "18293", "simple": { "limit": 240, "period": 60 } },
+    { "name": "SIGNUPS", "namespace_id": "18294", "simple": { "limit": 3, "period": 60 } },
+  ],
+  "main": "src/server.ts",
+  "compatibility_date": "2026-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "preview_urls": false,
+
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "scenario-writer",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "server/migrations",
+    },
+  ],
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "scenario-writer-media" }],
+  "observability": { "enabled": false },
+
+  "env": {
+    // A full second copy at staging.writer.pjos.dev with its own database and bucket.
+    // Build and deploy it with `bun run deploy:staging`; migrations go here before production.
+    "staging": {
+      "name": "scenario-writer-staging",
+
+      "workers_dev": true,
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "scenario-writer-staging",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "server/migrations",
+        },
+      ],
+      "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "scenario-writer-media-staging" }],
+      "observability": { "enabled": false },
+    },
+  },
+}
