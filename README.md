@@ -10,7 +10,7 @@ Use a Streamable HTTP MCP client with `https://writer.pjos.dev/mcp` and an `Auth
 
 ## Run locally
 
-Install Bun, then run these commands from the repository root. Wrangler uses local D1 and R2 emulation for development. Register a username and password on the local site.
+Install Bun, then run these commands from the repository root. Wrangler uses local D1 and R2 emulation for development. Register an email address and password on the local site.
 
 ```sh
 cd app
@@ -27,7 +27,7 @@ Run `bun run test` from the app directory. Run `bun run typecheck` and `bun run 
 
 Create your own Cloudflare D1 database and R2 bucket. Update the Worker name, database name, placeholder database ID, bucket name and rate limit namespace IDs in `wrangler.jsonc`. Apply migrations with `bunx wrangler d1 migrations apply <database-name> --remote --config wrangler.jsonc` before running `bun run deploy`. Review usage and pricing on your own account.
 
-New accounts use a username with no email recovery. The default upload budget is cumulative, 128 MiB per account and 2 GiB across the deployment. Each file counts for at least 64 KiB. Deleting files does not return the allowance. These limits do not cap all hosting costs.
+Signup requires an email address. There is no email verification or password reset. Existing usernames still work for sign-in. The default upload budget is cumulative, 128 MiB per account and 2 GiB across the deployment. Each file counts for at least 64 KiB. Deleting files does not return the allowance. These limits do not cap all hosting costs.
 
 ## License
 

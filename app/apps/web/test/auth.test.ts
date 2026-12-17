@@ -59,10 +59,32 @@ describe("sign-in", () => {
   });
 });
 
-it("registers a username once with no access to existing projects", async () => {
-  const json = { email: "new-writer", password: "a long test password" };
+it("registers an email once with no access to existing projects", async () => {
+  const json = { email: "new+writer@example.com", password: "a long test password" };
   expect((await callApi("/api/auth/register", { json })).status).toBe(201);
-  expect((await callApi("/api/auth/register", { json })).status).toBe(409);
+  expect(
+    (
+      await callApi("/api/auth/register", {
+        json: { ...json, email: " " + json.email.toUpperCase() + " " },
+      })
+    ).status,
+  ).toBe(409);
   const sessionCookie = await signIn(json.email, json.password);
   expect(await (await callApi("/api/projects", { sessionCookie })).json()).toEqual([]);
+});
+
+it("rejects usernames and malformed signup addresses", async () => {
+  for (const email of [
+    "username",
+    "missing@",
+    "a@b",
+    "a@@b.com",
+    "a..b@example.com",
+    "a@-example.com",
+  ]) {
+    const response = await callApi("/api/auth/register", {
+      json: { email, password: "a long test password" },
+    });
+    expect(response.status).toBe(400);
+  }
 });

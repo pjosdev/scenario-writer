@@ -32,9 +32,9 @@ export function SignInPage() {
         <p className="text-sm text-muted-foreground">
           Write linked stories and connect your own MCP agent.{" "}
           {register &&
-            "Choose a username and a password of at least 12 characters. Save them, as there is no email recovery."}
+            "Use your email address and a password of at least 12 characters. Save your password, as there’s no password reset."}
         </p>
-        <EmailField email={email} onEmailChange={setEmail} />
+        <EmailField register={register} email={email} onEmailChange={setEmail} />
         <PasswordField register={register} password={password} onPasswordChange={setPassword} />
         <SignInError errorMessage={errorMessage} />
         <Button type="submit" size="lg" disabled={signIn.isPending}>
@@ -80,21 +80,23 @@ function signInErrorMessage(signIn: ReturnType<typeof useSignIn>) {
 }
 
 function EmailField({
+  register,
   email,
   onEmailChange,
 }: {
+  register: boolean;
   email: string;
   onEmailChange: (email: string) => void;
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor="sign-in-email">Username or existing email</Label>
+      <Label htmlFor="sign-in-email">{register ? "Email address" : "Email or username"}</Label>
       <Input
         id="sign-in-email"
-        type="text"
+        type={register ? "email" : "text"}
         autoCapitalize="none"
-        autoComplete="username"
-        inputMode="text"
+        autoComplete={register ? "email" : "username"}
+        inputMode={register ? "email" : "text"}
         required
         autoFocus
         value={email}
@@ -119,6 +121,8 @@ function PasswordField({
       <Input
         id="sign-in-password"
         type="password"
+        minLength={register ? 12 : undefined}
+        maxLength={register ? 256 : undefined}
         autoComplete={register ? "new-password" : "current-password"}
         required
         value={password}
