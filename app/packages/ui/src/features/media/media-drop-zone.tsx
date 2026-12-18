@@ -12,7 +12,7 @@ import {
   UploadIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useState, type DragEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { ApiError } from "../api/api-client.ts";
@@ -30,9 +30,10 @@ import {
 const ACCEPTED_FILE_TYPES = "image/*,video/*,audio/*";
 
 /**
- * The entity's media: a dashed drop zone ("Add images, video or audio" + Browse), then a grid of
- * what's been uploaded. Clicking a tile opens it full screen, where it can be set as the cover
- * (the entity's portrait), downloaded or deleted.
+ * The entity's media: a dashed drop zone ("Add images, video or audio" + Browse), then the featured
+ * file (the cover) with a square "n more images" button beside it. Either one opens the lightbox:
+ * a file full screen, a strip of thumbnails along the bottom to jump to any other, and buttons to set
+ * it as the cover (the entity's portrait), download it or delete it.
  */
 export function MediaDropZone({ entityId }: { entityId: string }) {
   const platform = usePlatform();
@@ -106,7 +107,7 @@ export function MediaDropZone({ entityId }: { entityId: string }) {
         onBrowse={() => void browseForFiles()}
       />
       <UploadError errorMessage={uploadErrorMessage} />
-      <MediaGrid entityId={entityId} mediaItems={mediaItems} onOpenMedia={setOpenMediaIndex} />
+      <MediaGallery entityId={entityId} mediaItems={mediaItems} onOpenMedia={setOpenMediaIndex} />
       <MediaLightbox
         entityId={entityId}
         mediaItems={mediaItems}
@@ -180,7 +181,11 @@ function UploadError({ errorMessage }: { errorMessage: string | null }) {
   );
 }
 
-function MediaGrid({
+/**
+ * Only the featured file is shown (the cover, or the first file if there is no cover), with a button
+ * for the rest. Showing every file here made the page very long for an entity with dozens of images.
+ */
+function MediaGallery({
   entityId,
   mediaItems,
   onOpenMedia,
@@ -190,26 +195,88 @@ function MediaGrid({
   onOpenMedia: (mediaIndex: number) => void;
 }) {
   const coverId = useEntityCoverId(entityId);
-  if (mediaItems.length === 0) {
+  const coverItem = mediaItems.find((mediaItem) => mediaItem.id === coverId);
+  const featuredItem = coverItem ?? mediaItems[0];
+  if (!featuredItem) {
     return null;
   }
+
+  const featuredIndex = mediaItems.indexOf(featuredItem);
+  const otherItems = mediaItems.filter((mediaItem) => mediaItem.id !== featuredItem.id);
+  // "n more images" opens on the first of the others: the featured one is already on the page.
+  const firstOtherIndex = mediaItems.findIndex((mediaItem) => mediaItem.id !== featuredItem.id);
+
   return (
-    <ul className="grid grid-cols-4 gap-2 sm:grid-cols-6">
-      {mediaItems.map((mediaItem, mediaIndex) => (
-        <li key={mediaItem.id} className="relative aspect-square">
-          <button
-            type="button"
-            className="relative flex size-full items-center justify-center overflow-hidden rounded-lg bg-muted ring-1 ring-border ring-inset hover:ring-2 hover:ring-violet-400"
-            title={mediaItem.filename}
-            onClick={() => onOpenMedia(mediaIndex)}
-          >
-            <MediaThumbnail mediaItem={mediaItem} />
-          </button>
-          <CoverBadge isCover={mediaItem.id === coverId} />
-        </li>
-      ))}
-    </ul>
+    <div className="grid max-w-80 grid-cols-2 gap-2">
+      <FeaturedMediaTile
+        mediaItem={featuredItem}
+        isCover={featuredItem.id === coverId}
+        onOpen={() => onOpenMedia(featuredIndex)}
+      />
+      <MoreMediaButton otherItems={otherItems} onOpen={() => onOpenMedia(firstOtherIndex)} />
+    </div>
   );
+}
+
+function FeaturedMediaTile({
+  mediaItem,
+  isCover,
+  onOpen,
+}: {
+  mediaItem: Media;
+  isCover: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <div className="relative aspect-square">
+      <button
+        type="button"
+        className="relative flex size-full items-center justify-center overflow-hidden rounded-lg bg-muted ring-1 ring-border ring-inset hover:ring-2 hover:ring-violet-400"
+        title={mediaItem.filename}
+        onClick={onOpen}
+      >
+        <MediaThumbnail mediaItem={mediaItem} />
+      </button>
+      <CoverBadge isCover={isCover} />
+    </div>
+  );
+}
+
+/** The square button beside the featured file: "36 more images". Nothing when there are no others. */
+function MoreMediaButton({ otherItems, onOpen }: { otherItems: Media[]; onOpen: () => void }) {
+  if (otherItems.length === 0) {
+    return null;
+  }
+  const otherCount = otherItems.length;
+  const otherNoun = nounForOtherMedia(otherItems);
+
+  return (
+    <button
+      type="button"
+      className="flex aspect-square flex-col items-center justify-center gap-1 rounded-lg bg-muted text-sm text-muted-foreground ring-1 ring-border ring-inset hover:ring-2 hover:ring-violet-400"
+      aria-label={`${otherCount} more ${otherNoun}`}
+      onClick={onOpen}
+    >
+      <span className="text-2xl font-medium text-foreground">{otherCount}</span>
+      <span>more {otherNoun}</span>
+    </button>
+  );
+}
+
+/** "image" or "images" when they all are images, otherwise "file" or "files" (video, audio, PDFs…). */
+function nounForOtherMedia(otherItems: Media[]) {
+  const areAllImages = otherItems.every((mediaItem) => mediaKindOf(mediaItem.mime) === "image");
+  const isSingle = otherItems.length === 1;
+  if (areAllImages) {
+    if (isSingle) {
+      return "image";
+    }
+    return "images";
+  }
+  if (isSingle) {
+    return "file";
+  }
+  return "files";
 }
 
 function CoverBadge({ isCover }: { isCover: boolean }) {
@@ -367,8 +434,70 @@ function OpenLightbox({
         <LightboxStage mediaItem={openMediaItem} />
         <LightboxStepButton direction="next" isShown={hasSeveralItems} onStep={() => stepBy(1)} />
       </div>
+      <LightboxThumbnailStrip
+        mediaItems={mediaItems}
+        openMediaIndex={openMediaIndex}
+        onSelectMedia={onOpenMediaIndexChange}
+      />
     </div>,
     document.body,
+  );
+}
+
+/**
+ * A row of thumbnails along the bottom, one per file, each 128x128 (56x56 on a phone) so they're easy to hit
+ * and recognise. The open one is outlined, and the row scrolls to keep it in view as you step through.
+ */
+function LightboxThumbnailStrip({
+  mediaItems,
+  openMediaIndex,
+  onSelectMedia,
+}: {
+  mediaItems: Media[];
+  openMediaIndex: number;
+  onSelectMedia: (mediaIndex: number) => void;
+}) {
+  const openThumbnailRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    openThumbnailRef.current?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [openMediaIndex]);
+
+  const hasSeveralItems = mediaItems.length > 1;
+  if (!hasSeveralItems) {
+    return null;
+  }
+
+  return (
+    <ul className="flex shrink-0 gap-2 overflow-x-auto border-t border-white/10 p-2">
+      {mediaItems.map((mediaItem, mediaIndex) => {
+        const isOpen = mediaIndex === openMediaIndex;
+        // An outline, not a ring: the image would cover a ring drawn inside the button.
+        // Dimmed with brightness, not opacity: a see-through thumbnail shows the page behind it.
+        let stateClasses = "brightness-60 hover:brightness-100";
+        if (isOpen) {
+          stateClasses = "outline-2 -outline-offset-2 outline-violet-400";
+        }
+        return (
+          <li key={mediaItem.id} className="shrink-0">
+            <button
+              ref={isOpen ? openThumbnailRef : undefined}
+              type="button"
+              className={cn(
+                "relative flex size-14 items-center justify-center overflow-hidden rounded-lg bg-neutral-800 sm:size-32",
+                stateClasses,
+              )}
+              title={mediaItem.filename}
+              aria-label={mediaItem.filename}
+              aria-current={isOpen}
+              onClick={() => onSelectMedia(mediaIndex)}
+            >
+              <MediaThumbnail mediaItem={mediaItem} />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
