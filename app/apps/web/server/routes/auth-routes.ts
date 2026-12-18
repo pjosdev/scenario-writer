@@ -21,7 +21,6 @@ import {
 import { getDb, type Db } from "../db";
 import type { ApiApp, ApiContext } from "../hono-types";
 import { readJsonBodyOrEmpty } from "../http-helpers";
-import { hashPassword } from "../password";
 import { users, type User } from "../schema";
 
 const SECONDS_PER_DAY = 86400;
@@ -93,45 +92,8 @@ function publicUser(user: User) {
   return { id: user.id, email: user.email, name: user.name };
 }
 
-function isRegistrationEmail(email: string) {
-  if (email.length > 254) return false;
-  const [local, domain, extra] = email.split("@");
-  if (!local || !domain || extra !== undefined || local.length > 64) return false;
-  if (!/^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/.test(local))
-    return false;
-  const labels = domain.split(".");
-  return (
-    labels.length > 1 &&
-    labels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
-  );
-}
-
+// There is deliberately no sign-up route: this site has a fixed set of accounts, added by the owner.
 export function registerAuthRoutes(app: ApiApp) {
-  // Require email at registration only so existing usernames can still sign in.
-  app.post("/api/auth/register", async (context) => {
-    const input = await context.req.json().catch(() => null);
-    const email = typeof input?.email === "string" ? normalizeEmail(input.email) : "";
-    if (!isRegistrationEmail(email)) {
-      return context.json({ error: "Enter a valid email address." }, 400);
-    }
-    if (
-      typeof input?.password !== "string" ||
-      input.password.length < 12 ||
-      input.password.length > 256
-    ) {
-      return context.json({ error: "Choose a password with 12–256 characters." }, 400);
-    }
-    const passwordHash = await hashPassword(input.password);
-    const result = await getDb(context.env)
-      .insert(users)
-      .values({ id: crypto.randomUUID(), email, passwordHash, createdAt: new Date() })
-      .onConflictDoNothing()
-      .returning({ id: users.id });
-    if (!result.length)
-      return context.json({ error: "That email address is already registered." }, 409);
-    return context.json({ ok: true }, 201);
-  });
-
   app.post("/api/auth/login", async (context) => {
     const db = getDb(context.env);
     const signIn = await checkSignIn(context, db);

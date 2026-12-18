@@ -7,11 +7,7 @@ import { identify, SESSION_COOKIE } from "./auth";
 import { getDb } from "./db";
 import type { ApiApp } from "./hono-types";
 
-const PUBLIC_ROUTES = new Set([
-  "POST /api/auth/register",
-  "POST /api/auth/login",
-  "POST /api/auth/token",
-]);
+const PUBLIC_ROUTES = new Set(["POST /api/auth/login", "POST /api/auth/token"]);
 const UPLOAD_LINK_PATH = /^\/api\/upload\/[^/]+$/;
 
 const PROJECT_TYPES_PATH = /^\/api\/projects\/[^/]+\/types(\/[^/]+)?$/;
@@ -66,8 +62,7 @@ function isAgentWriteAllowed(method: string, path: string) {
 export function installMiddleware(app: ApiApp) {
   app.use("*", async (context, next) => {
     const key = context.req.header("cf-connecting-ip") ?? "local";
-    const limiter =
-      context.req.path === "/api/auth/register" ? context.env.SIGNUPS : context.env.REQUESTS;
+    const limiter = context.env.REQUESTS;
     if (limiter && !(await limiter.limit({ key })).success) {
       return context.json({ error: "Too many requests. Try again in a minute." }, 429);
     }

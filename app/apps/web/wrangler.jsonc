@@ -4,7 +4,6 @@
   // src/server.ts sends /api/* and /mcp to the Hono API, everything else to TanStack Start.
   "ratelimits": [
     { "name": "REQUESTS", "namespace_id": "18293", "simple": { "limit": 240, "period": 60 } },
-    { "name": "SIGNUPS", "namespace_id": "18294", "simple": { "limit": 3, "period": 60 } },
   ],
   "main": "src/server.ts",
   "compatibility_date": "2026-09-01",

@@ -18,20 +18,8 @@ export function useSignIn() {
   const platform = usePlatform();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (credentials: { email: string; password: string; register?: boolean }) => {
-      if (credentials.register) {
-        const result = await platform.requestApi("/api/auth/register", {
-          method: "POST",
-          jsonBody: credentials,
-        });
-        if (!result.ok)
-          return {
-            isSignedIn: false as const,
-            errorMessage: ((await result.json()) as { error: string }).error,
-          };
-      }
-      return platform.signIn(credentials.email, credentials.password);
-    },
+    mutationFn: (credentials: { email: string; password: string }) =>
+      platform.signIn(credentials.email, credentials.password),
     onSuccess: async (signInResult) => {
       if (signInResult.isSignedIn) {
         await queryClient.invalidateQueries({ queryKey: queryKeys.currentUser });

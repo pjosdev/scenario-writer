@@ -6,7 +6,6 @@ import * as schema from "./schema";
 export type Env = {
   DB: D1Database;
   REQUESTS?: RateLimit;
-  SIGNUPS?: RateLimit;
   MEDIA: R2Bucket;
 };
 

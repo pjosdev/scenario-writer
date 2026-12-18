@@ -6,17 +6,18 @@ import { useState, type FormEvent } from "react";
 import { usePlatform } from "../app/app-providers.tsx";
 import { useSignIn } from "./use-current-user.ts";
 
-/** Email and password. The autocomplete hints let password managers (phones included) fill and save it. */
+/**
+ * Email (or username) and password. There is no sign-up here: accounts are added by the owner.
+ * The autocomplete hints let password managers (phones included) fill and save it.
+ */
 export function SignInPage() {
   const signIn = useSignIn();
-  const [register, setRegister] = useState(false);
-  const platform = usePlatform();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    signIn.mutate({ email, password, register });
+    signIn.mutate({ email, password });
   }
 
   const errorMessage = signInErrorMessage(signIn);
@@ -29,30 +30,12 @@ export function SignInPage() {
         onSubmit={handleSubmit}
       >
         <h1 className="text-2xl font-medium text-foreground">Scenario Writer</h1>
-        <p className="text-sm text-muted-foreground">
-          Write linked stories and connect your own MCP agent.{" "}
-          {register &&
-            "Use your email address and a password of at least 12 characters. Save your password, as there’s no password reset."}
-        </p>
-        <EmailField register={register} email={email} onEmailChange={setEmail} />
-        <PasswordField register={register} password={password} onPasswordChange={setPassword} />
+        <EmailField email={email} onEmailChange={setEmail} />
+        <PasswordField password={password} onPasswordChange={setPassword} />
         <SignInError errorMessage={errorMessage} />
         <Button type="submit" size="lg" disabled={signIn.isPending}>
-          {register ? "Create account" : "Sign in"}
+          Sign in
         </Button>
-        {platform.kind === "web" && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={signIn.isPending}
-            onClick={() => {
-              signIn.reset();
-              setRegister(!register);
-            }}
-          >
-            {register ? "Back to sign in" : "Create account"}
-          </Button>
-        )}
       </form>
     </div>
   );
@@ -80,23 +63,21 @@ function signInErrorMessage(signIn: ReturnType<typeof useSignIn>) {
 }
 
 function EmailField({
-  register,
   email,
   onEmailChange,
 }: {
-  register: boolean;
   email: string;
   onEmailChange: (email: string) => void;
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <Label htmlFor="sign-in-email">{register ? "Email address" : "Email or username"}</Label>
+      <Label htmlFor="sign-in-email">Email or username</Label>
       <Input
         id="sign-in-email"
-        type={register ? "email" : "text"}
+        type="text"
         autoCapitalize="none"
-        autoComplete={register ? "email" : "username"}
-        inputMode={register ? "email" : "text"}
+        autoComplete="username"
+        inputMode="text"
         required
         autoFocus
         value={email}
@@ -107,11 +88,9 @@ function EmailField({
 }
 
 function PasswordField({
-  register,
   password,
   onPasswordChange,
 }: {
-  register: boolean;
   password: string;
   onPasswordChange: (password: string) => void;
 }) {
@@ -121,9 +100,7 @@ function PasswordField({
       <Input
         id="sign-in-password"
         type="password"
-        minLength={register ? 12 : undefined}
-        maxLength={register ? 256 : undefined}
-        autoComplete={register ? "new-password" : "current-password"}
+        autoComplete="current-password"
         required
         value={password}
         onChange={(event) => onPasswordChange(event.target.value)}
