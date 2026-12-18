@@ -19,6 +19,7 @@ import { ApiError } from "../api/api-client.ts";
 import { usePlatform } from "../app/app-providers.tsx";
 import {
   mediaKindOf,
+  PAYLOAD_TOO_LARGE_STATUS,
   useDeleteMedia,
   useEntityCoverId,
   useEntityMedia,
@@ -27,9 +28,6 @@ import {
 } from "./use-entity-media.ts";
 
 const ACCEPTED_FILE_TYPES = "image/*,video/*,audio/*";
-
-/** HTTP 413: the server's upload size limit. */
-const PAYLOAD_TOO_LARGE_STATUS = 413;
 
 /**
  * The entity's media: a dashed drop zone ("Add images, video or audio" + Browse), then a grid of
@@ -122,7 +120,8 @@ export function MediaDropZone({ entityId }: { entityId: string }) {
 function uploadErrorMessageFor(error: unknown) {
   const isTooLarge = error instanceof ApiError && error.status === PAYLOAD_TOO_LARGE_STATUS;
   if (isTooLarge) {
-    return "That file is over the 200MB limit.";
+    // The message says which limit was hit and by how much (it comes from the app or the server).
+    return error.message;
   }
   return "Upload failed. Check your connection and try again.";
 }

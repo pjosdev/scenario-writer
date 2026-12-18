@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { env } from "cloudflare:workers";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { callApi, createSignedInUser } from "./helpers";
 
@@ -23,10 +24,109 @@ async function setUpCharacter(email: string) {
 }
 
 function pngUpload(filename: string) {
+  return pngUploadOfSeveral([filename]);
+}
+
+function pngUploadOfSeveral(filenames: string[]) {
   const formData = new FormData();
-  formData.append("file", new File([PNG_BYTES], filename, { type: "image/png" }));
+  for (const filename of filenames) {
+    formData.append("file", new File([PNG_BYTES], filename, { type: "image/png" }));
+  }
   return formData;
 }
+
+async function listGallery(sessionCookie: string, characterId: string) {
+  const response = await callApi(`/api/entities/${characterId}/media`, { sessionCookie });
+  return (await response.json()) as MediaRow[];
+}
+
+async function countStoredFiles() {
+  const storedFiles = await env.MEDIA.list();
+  return storedFiles.objects.length;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("uploading a set of files", () => {
+  it("saves every file of a multi-file drop", async () => {
+    const { sessionCookie, characterId } = await setUpCharacter("several@example.com");
+
+    const uploadResponse = await callApi(`/api/entities/${characterId}/media`, {
+      sessionCookie,
+      formData: pngUploadOfSeveral(["one.png", "two.png", "three.png"]),
+    });
+
+    expect(uploadResponse.status).toBe(201);
+    const upload = (await uploadResponse.json()) as UploadResponse;
+    expect(upload.media).toHaveLength(3);
+    expect(upload.coverId).toBe(upload.media[0]?.id);
+    expect(await listGallery(sessionCookie, characterId)).toHaveLength(3);
+  });
+
+  it("has no cap on the number of files", async () => {
+    const { sessionCookie, characterId } = await setUpCharacter("many@example.com");
+    const filenames = Array.from({ length: 25 }, (_unusedItem, index) => `image-${index}.png`);
+
+    const uploadResponse = await callApi(`/api/entities/${characterId}/media`, {
+      sessionCookie,
+      formData: pngUploadOfSeveral(filenames),
+    });
+
+    expect(uploadResponse.status).toBe(201);
+    expect(await listGallery(sessionCookie, characterId)).toHaveLength(25);
+  });
+
+  it("refuses an upload whose body is over the limit before reading it, and stores nothing", async () => {
+    const { sessionCookie, characterId } = await setUpCharacter("too-big@example.com");
+    const storedFilesBefore = await countStoredFiles();
+    const declaredBytes = 200 * 1024 * 1024;
+
+    const uploadResponse = await callApi(`/api/entities/${characterId}/media`, {
+      sessionCookie,
+      formData: pngUploadOfSeveral(["one.png", "two.png"]),
+      headers: { "Content-Length": String(declaredBytes) },
+    });
+
+    expect(uploadResponse.status).toBe(413);
+    const errorBody = (await uploadResponse.json()) as { error: string };
+    expect(errorBody.error).toContain("Nothing was uploaded");
+    expect(await listGallery(sessionCookie, characterId)).toEqual([]);
+    expect(await countStoredFiles()).toBe(storedFilesBefore);
+  });
+
+  it("saves nothing when a file fails to store partway through", async () => {
+    const { sessionCookie, characterId } = await setUpCharacter("rollback@example.com");
+    const storedFilesBefore = await countStoredFiles();
+
+    const realPut = env.MEDIA.put.bind(env.MEDIA);
+    let putCallCount = 0;
+    vi.spyOn(env.MEDIA, "put").mockImplementation(((
+      ...putArguments: Parameters<typeof realPut>
+    ) => {
+      putCallCount += 1;
+      const isSecondFile = putCallCount === 2;
+      if (isSecondFile) {
+        throw new Error("simulated R2 failure");
+      }
+      return realPut(...putArguments);
+    }) as typeof env.MEDIA.put);
+
+    const uploadResponse = await callApi(`/api/entities/${characterId}/media`, {
+      sessionCookie,
+      formData: pngUploadOfSeveral(["one.png", "two.png", "three.png"]),
+    });
+
+    expect(uploadResponse.status).toBe(500);
+    const errorBody = (await uploadResponse.json()) as { error: string };
+    expect(errorBody.error).toContain("nothing was saved");
+    expect(await listGallery(sessionCookie, characterId)).toEqual([]);
+    // The first file did reach R2, and was taken back out again.
+    expect(putCallCount).toBe(2);
+    expect(await countStoredFiles()).toBe(storedFilesBefore);
+  });
+});
 
 describe("media", () => {
   it("uploads an image, makes it the portrait and serves it back", async () => {

@@ -1,9 +1,14 @@
-import { and, asc, eq, gt, sql } from "drizzle-orm";
-
-import { findEntityMembership, findAccessibleMedia } from "../access";
 // Media: files in an entity's gallery, stored in R2. Uploads from the app, upload links for agents,
 // and serving files back (with Range support for video and audio seeking).
-import { reserveUpload } from "../budget";
+import {
+  describeBatchTooLarge,
+  findUploadProblem,
+  MAX_UPLOAD_BATCH_BYTES,
+} from "@workspace/shared/upload-limits";
+import { and, asc, eq, gt, sql } from "drizzle-orm";
+import type { BatchItem } from "drizzle-orm/batch";
+
+import { findEntityMembership, findAccessibleMedia } from "../access";
 import type { Db } from "../db";
 import { getDb } from "../db";
 import type { ApiApp, ApiContext } from "../hono-types";
@@ -18,7 +23,8 @@ import { touchProject } from "../project-helpers";
 import { entities, media, uploadLinks, type Media } from "../schema";
 import { randomToken, sha256Hex } from "../tokens";
 
-const MAX_UPLOAD_BYTES = 50 * 1024 * 1024; // Workers buffers the multipart body in memory (128MB isolate)
+// A multipart body is a little bigger than the files in it (boundaries and headers).
+const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
 const MAX_FILENAME_LENGTH = 255;
 const UPLOAD_LINK_MINUTES = 15;
 const MILLISECONDS_PER_MINUTE = 60_000;
@@ -74,38 +80,87 @@ function chooseNewCover(
   return createdRows.find((row) => isImage(row.mime));
 }
 
-/** Store one uploaded file in R2 and add its row to the entity's gallery. */
-async function saveUploadedFile(
-  context: ApiContext,
-  db: Db,
-  entityId: string,
-  file: File,
-): Promise<Media> {
+/** The gallery row for one uploaded file, including the name it will have in R2. */
+function newMediaRow(entityId: string, file: File): Media {
   const mediaId = crypto.randomUUID();
   let mime = file.type;
   if (mime === "") {
     mime = "application/octet-stream";
   }
-  const storedAs = `${mediaId}${fileExtension(file.name)}`;
-  await context.env.MEDIA.put(storedAs, file, { httpMetadata: { contentType: mime } });
-
-  const row: Media = {
+  return {
     id: mediaId,
     entityId,
     filename: storedFilename(file.name),
     mime,
     size: file.size,
-    storedAs,
+    storedAs: `${mediaId}${fileExtension(file.name)}`,
     createdAt: new Date(),
   };
-  await db.insert(media).values(row);
-  return row;
+}
+
+/** Delete files from R2 after a failed upload. If even that fails they're unreachable: no row points at them. */
+async function deleteStoredFiles(bucket: R2Bucket, storedAsNames: string[]) {
+  if (storedAsNames.length === 0) {
+    return;
+  }
+  try {
+    await bucket.delete(storedAsNames);
+  } catch {
+    // Nothing more to do. The leftover files are invisible in the app.
+  }
+}
+
+type NewUpload = {
+  entityId: string;
+  files: File[];
+  /** One row per file, in the same order. */
+  rows: Media[];
+  /** Set when this upload becomes the entity's cover. */
+  newCoverId: string | undefined;
+};
+
+/**
+ * Save all of an upload's files, or none of them.
+ * R2 and the database can't share one transaction, so it goes in two steps: every file is written to
+ * R2, then every row (and the new cover) is added in a single database batch, which is atomic.
+ * If anything fails, the files already written to R2 are deleted, so the gallery gets no half-saved set.
+ */
+async function saveAllOrNothing(context: ApiContext, db: Db, upload: NewUpload) {
+  const writtenStoredAsNames: string[] = [];
+  try {
+    for (const [fileIndex, file] of upload.files.entries()) {
+      const row = upload.rows[fileIndex];
+      if (!row) {
+        throw new Error("every file needs a row");
+      }
+      await context.env.MEDIA.put(row.storedAs, file, { httpMetadata: { contentType: row.mime } });
+      writtenStoredAsNames.push(row.storedAs);
+    }
+
+    const statements: BatchItem<"sqlite">[] = upload.rows.map((row) =>
+      db.insert(media).values(row),
+    );
+    if (upload.newCoverId) {
+      const setCover = db
+        .update(entities)
+        .set({ coverId: upload.newCoverId })
+        .where(eq(entities.id, upload.entityId));
+      statements.push(setCover);
+    }
+    const [firstStatement, ...otherStatements] = statements;
+    if (firstStatement) {
+      await db.batch([firstStatement, ...otherStatements]);
+    }
+  } catch (error) {
+    await deleteStoredFiles(context.env.MEDIA, writtenStoredAsNames);
+    throw error;
+  }
 }
 
 type StoreUploadsOptions = { shouldUseLastImageAsCover: boolean };
 
 /**
- * Save the request's `file` parts to an entity's gallery.
+ * Save the request's `file` parts to an entity's gallery, all or none (see `saveAllOrNothing`).
  * `shouldUseLastImageAsCover` makes the last image uploaded the cover.
  */
 async function storeUploads(
@@ -113,7 +168,6 @@ async function storeUploads(
   db: Db,
   entityId: string,
   options: StoreUploadsOptions = { shouldUseLastImageAsCover: false },
-  uploader = currentUserId(context),
 ) {
   const entity = await db
     .select({ coverId: entities.coverId, projectId: entities.projectId })
@@ -124,6 +178,14 @@ async function storeUploads(
     return notFound(context);
   }
 
+  // Refuse an oversized body before reading it: reading it is what costs the memory.
+  const declaredBodyBytes = Number(context.req.header("content-length"));
+  const isBodyTooLargeToRead =
+    declaredBodyBytes > MAX_UPLOAD_BATCH_BYTES + MULTIPART_OVERHEAD_BYTES;
+  if (isBodyTooLargeToRead) {
+    return context.json({ error: describeBatchTooLarge(declaredBodyBytes) }, 413);
+  }
+
   const form = await readFormDataOrNull(context);
   if (!form) {
     return context.json({ error: "send multipart/form-data with a `file` part" }, 400);
@@ -132,29 +194,24 @@ async function storeUploads(
   if (files.length === 0) {
     return context.json({ error: "no files" }, 400);
   }
-  const hasOversizedFile = files.some((file) => file.size > MAX_UPLOAD_BYTES);
-  if (hasOversizedFile) {
-    return context.json({ error: "file too large (50MB max)" }, 413);
+  const uploadProblem = findUploadProblem(files);
+  if (uploadProblem) {
+    return context.json({ error: uploadProblem }, 413);
   }
 
-  const charge = files.reduce((total, file) => total + Math.max(65536, file.size), 0);
-  if (files.length > 20 || !(await reserveUpload(context.env.DB, uploader, charge)))
-    return context.json({ error: "Upload allowance reached or more than 20 files." }, 413);
-  const createdRows: Media[] = [];
-  for (const file of files) {
-    createdRows.push(await saveUploadedFile(context, db, entityId, file));
-  }
-
+  const rows = files.map((file) => newMediaRow(entityId, file));
   // The first image becomes the cover automatically.
-  let coverId = entity.coverId;
-  const newCover = chooseNewCover(createdRows, options.shouldUseLastImageAsCover, coverId);
-  if (newCover) {
-    coverId = newCover.id;
-    await db.update(entities).set({ coverId }).where(eq(entities.id, entityId));
+  const newCover = chooseNewCover(rows, options.shouldUseLastImageAsCover, entity.coverId);
+  try {
+    await saveAllOrNothing(context, db, { entityId, files, rows, newCoverId: newCover?.id });
+  } catch (error) {
+    console.error("upload failed, nothing was saved", error);
+    return context.json({ error: "Upload failed, so nothing was saved. Try again." }, 500);
   }
 
   await touchProject(db, entity.projectId);
-  return context.json({ media: createdRows, coverId }, 201);
+  const coverId = newCover?.id ?? entity.coverId;
+  return context.json({ media: rows, coverId }, 201);
 }
 
 /** If the cover went away, fall back to the oldest remaining image (or none). */
@@ -282,15 +339,9 @@ export function registerMediaRoutes(app: ApiApp) {
     if (!membership) {
       return notFound(context);
     }
-    return storeUploads(
-      context,
-      db,
-      uploadLink.entityId,
-      {
-        shouldUseLastImageAsCover: uploadLink.shouldUseLastImageAsCover,
-      },
-      uploadLink.userId,
-    );
+    return storeUploads(context, db, uploadLink.entityId, {
+      shouldUseLastImageAsCover: uploadLink.shouldUseLastImageAsCover,
+    });
   });
 
   app.get("/api/media/:id", async (context) => {

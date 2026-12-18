@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type { EntitySummary, Media } from "@workspace/shared/api-types";
+import { findUploadProblem } from "@workspace/shared/upload-limits";
 
+import { ApiError } from "../api/api-client.ts";
 import { queryKeys } from "../api/query-keys.ts";
 import { useApiClient } from "../app/app-providers.tsx";
 import { storeEntitySummary, useEntitySummary } from "../entities/use-project-entities.ts";
@@ -31,13 +33,23 @@ export function useEntityMedia(entityId: string) {
   });
 }
 
-/** Upload files to an entity. The first image becomes its cover if it has none (the server decides). */
+/** HTTP 413: the upload is too big. The server answers this, and the app says it itself before sending. */
+export const PAYLOAD_TOO_LARGE_STATUS = 413;
+
+/**
+ * Upload files to an entity. The first image becomes its cover if it has none (the server decides).
+ * All of the files are saved or none of them: a set that is too big is refused before anything is sent.
+ */
 export function useUploadMedia(entityId: string) {
   const apiClient = useApiClient();
   const queryClient = useQueryClient();
   const projectId = useWorkspaceProjectId();
   return useMutation({
     mutationFn: async (files: File[]): Promise<Media[]> => {
+      const uploadProblem = findUploadProblem(files);
+      if (uploadProblem) {
+        throw new ApiError(PAYLOAD_TOO_LARGE_STATUS, uploadProblem);
+      }
       const uploadResult = await apiClient.media.upload(entityId, files);
       storeListedCover(queryClient, projectId, entityId, uploadResult.coverId);
       return uploadResult.media;
